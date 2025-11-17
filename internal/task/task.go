@@ -18,9 +18,10 @@ const (
 type Task struct {
 	gorm.Model
 
-	URL      string     `gorm:"not null"`
-	Strategy string     `gorm:"not null"`
-	Status   TaskStatus `gorm:"not null"`
+	URL       string     `gorm:"not null"`
+	UniqueURL string     `gorm:"not null;uniqueIndex"`
+	Strategy  string     `gorm:"not null"`
+	Status    TaskStatus `gorm:"not null"`
 
 	UserID   int64 `gorm:"not null"`
 	ParentID *uint

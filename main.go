@@ -47,7 +47,9 @@ func main() {
 	q := queue.New(queueBuffer)
 
 	router := download.NewRouter()
-	router.Register(download.NewHTTPStrategy(logger))
+	// The order matters
+	router.Register(download.NewBilibiliStrategy(logger, cfg.BBDownPath, cfg.BBDownConfigPath))
+	router.Register(download.NewHTTPStrategy(logger, cfg.CurlPath))
 
 	ctrl := controller.New(database, q, router, cfg.DownloadDir, logger)
 

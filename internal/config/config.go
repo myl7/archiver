@@ -9,19 +9,25 @@ import (
 
 // Config stores runtime configuration loaded from environment variables.
 type Config struct {
-	DBDSN          string
-	TelegramToken  string
-	WorkerNum      int
-	DownloadDir    string
-	AllowedUserIDs map[int64]struct{}
+	DBDSN            string
+	TelegramToken    string
+	WorkerNum        int
+	DownloadDir      string
+	AllowedUserIDs   map[int64]struct{}
+	CurlPath         string
+	BBDownPath       string
+	BBDownConfigPath string
 }
 
 // Load reads configuration from environment variables and performs basic validation.
 func Load() (*Config, error) {
 	cfg := &Config{
-		DBDSN:         strings.TrimSpace(os.Getenv("ARCHIVER_DB_DSN")),
-		TelegramToken: strings.TrimSpace(os.Getenv("ARCHIVER_TG_TOKEN")),
-		DownloadDir:   strings.TrimSpace(os.Getenv("ARCHIVER_DOWNLOAD_DIR")),
+		DBDSN:            strings.TrimSpace(os.Getenv("ARCHIVER_DB_DSN")),
+		TelegramToken:    strings.TrimSpace(os.Getenv("ARCHIVER_TG_TOKEN")),
+		DownloadDir:      strings.TrimSpace(os.Getenv("ARCHIVER_DOWNLOAD_DIR")),
+		CurlPath:         defaultValue(strings.TrimSpace(os.Getenv("ARCHIVER_CURL_PATH")), "curl"),
+		BBDownPath:       defaultValue(strings.TrimSpace(os.Getenv("ARCHIVER_BBDOWN_PATH")), "BBDown"),
+		BBDownConfigPath: strings.TrimSpace(os.Getenv("ARCHIVER_BBDOWN_CONFIG_PATH")),
 		AllowedUserIDs: func(raw string) map[int64]struct{} {
 			ids := make(map[int64]struct{})
 			raw = strings.TrimSpace(raw)
@@ -89,4 +95,11 @@ func (c *Config) IsUserAllowed(userID int64) bool {
 
 	_, ok := c.AllowedUserIDs[userID]
 	return ok
+}
+
+func defaultValue(value, fallback string) string {
+	if value == "" {
+		return fallback
+	}
+	return value
 }

@@ -59,12 +59,22 @@ func (c *Controller) CreateTask(ctx context.Context, rawURL string, userID int64
 	if err != nil {
 		return nil, err
 	}
+	uniqueURL := rawURL
+	if provider, ok := strategy.(interface {
+		UniqueURL(string) (string, error)
+	}); ok {
+		uniqueURL, err = provider.UniqueURL(rawURL)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	newTask := &task.Task{
-		URL:      rawURL,
-		Strategy: strategy.Name(),
-		Status:   task.TaskStatusCreated,
-		UserID:   userID,
+		URL:       rawURL,
+		UniqueURL: uniqueURL,
+		Strategy:  strategy.Name(),
+		Status:    task.TaskStatusCreated,
+		UserID:    userID,
 	}
 
 	if err := c.db.WithContext(ctx).Create(newTask).Error; err != nil {

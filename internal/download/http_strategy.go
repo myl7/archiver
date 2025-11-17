@@ -17,11 +17,15 @@ import (
 // HTTPStrategy downloads HTTP/HTTPS URLs using curl for resumable downloads.
 type HTTPStrategy struct {
 	logger *log.Logger
+	binary string
 }
 
 // NewHTTPStrategy creates an HTTPStrategy.
-func NewHTTPStrategy(logger *log.Logger) *HTTPStrategy {
-	return &HTTPStrategy{logger: logger}
+func NewHTTPStrategy(logger *log.Logger, binary string) *HTTPStrategy {
+	if strings.TrimSpace(binary) == "" {
+		binary = "curl"
+	}
+	return &HTTPStrategy{logger: logger, binary: binary}
 }
 
 func (s *HTTPStrategy) Name() string {
@@ -38,6 +42,15 @@ func (s *HTTPStrategy) Match(u *url.URL) bool {
 	default:
 		return false
 	}
+}
+
+// UniqueURL returns the normalized identifier for HTTP tasks.
+func (s *HTTPStrategy) UniqueURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", fmt.Errorf("url is required")
+	}
+	return raw, nil
 }
 
 func (s *HTTPStrategy) Download(ctx context.Context, t *task.Task, downloadDir string) error {
@@ -65,7 +78,7 @@ func (s *HTTPStrategy) Download(ctx context.Context, t *task.Task, downloadDir s
 	filename := determineFilename(u, t.ID)
 	outputPath := filepath.Join(taskDir, filename)
 
-	cmd := exec.CommandContext(ctx, "curl",
+	cmd := exec.CommandContext(ctx, s.binary,
 		"--fail-with-body",
 		"--location",
 		"--continue-at", "-",

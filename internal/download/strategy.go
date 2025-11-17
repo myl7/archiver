@@ -25,7 +25,11 @@ func TaskWorkspace(downloadDir string, t *task.Task) (string, error) {
 	if t == nil {
 		return "", fmt.Errorf("nil task")
 	}
-	sanitized := strings.ReplaceAll(t.URL, "://", "___")
+	input := t.UniqueURL
+	if strings.TrimSpace(input) == "" {
+		input = t.URL
+	}
+	sanitized := strings.ReplaceAll(input, "://", "___")
 	sanitized = strings.ReplaceAll(sanitized, "/", "_")
 	sanitized = strings.ReplaceAll(sanitized, "?", "_")
 
