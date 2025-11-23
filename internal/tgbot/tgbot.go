@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -82,7 +83,13 @@ func (b *Bot) handleUpdate(ctx context.Context, _ *bot.Bot, update *models.Updat
 		}
 	}
 
-	if _, err := b.controller.CreateTask(ctx, text, userID); err != nil {
+	urlText, err := b.extractURL(text)
+	if err != nil {
+		b.sendMessage(ctx, userID, err.Error())
+		return
+	}
+
+	if _, err := b.controller.CreateTask(ctx, urlText, userID); err != nil {
 		b.sendMessage(ctx, userID, fmt.Sprintf("Failed to create task: %v", err))
 		if b.logger != nil {
 			b.logger.Printf("create task failed: %v", err)
@@ -144,6 +151,24 @@ func (b *Bot) NotifyTaskFailed(ctx context.Context, t *task.Task) error {
 }
 
 var _ notify.Notifier = (*Bot)(nil)
+
+var urlPattern = regexp.MustCompile(`(?i)https?://[^\s]+`)
+
+func (b *Bot) extractURL(text string) (string, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", fmt.Errorf("url is required")
+	}
+	matches := urlPattern.FindAllString(text, -1)
+	switch len(matches) {
+	case 0:
+		return "", fmt.Errorf("Please send a valid URL.")
+	case 1:
+		return strings.Trim(matches[0], "<>[](){}.,!?:;\"'"), nil
+	default:
+		return "", fmt.Errorf("Please send only one URL at a time.")
+	}
+}
 
 func (b *Bot) handleCommand(ctx context.Context, userID int64, text string) bool {
 	parts := strings.Fields(text)

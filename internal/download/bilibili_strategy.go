@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -18,6 +19,11 @@ import (
 var bilibiliHost = map[string]struct{}{
 	"bilibili.com":     {},
 	"www.bilibili.com": {},
+}
+
+var b23Hosts = map[string]struct{}{
+	"b23.tv":     {},
+	"www.b23.tv": {},
 }
 
 // BilibiliStrategy downloads bilibili videos using BBDown.
@@ -59,6 +65,9 @@ func (s *BilibiliStrategy) Match(u *url.URL) bool {
 		return false
 	}
 	host := strings.ToLower(u.Host)
+	if _, ok := b23Hosts[host]; ok {
+		return true
+	}
 	if _, ok := bilibiliHost[host]; !ok {
 		return false
 	}
@@ -84,9 +93,66 @@ func (s *BilibiliStrategy) UniqueURL(raw string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("parse url: %w", err)
 	}
-	u.RawQuery = ""
-	u.Fragment = ""
-	return u.String(), nil
+	host := strings.ToLower(u.Host)
+	if _, ok := bilibiliHost[host]; ok {
+		return sanitizeBilibiliURL(u)
+	}
+	if _, ok := b23Hosts[host]; ok {
+		return resolveB23URL(raw)
+	}
+	return "", fmt.Errorf("unsupported bilibili host: %s", host)
+}
+
+func sanitizeBilibiliURL(u *url.URL) (string, error) {
+	if u == nil {
+		return "", fmt.Errorf("url is required")
+	}
+	host := strings.ToLower(u.Host)
+	if _, ok := bilibiliHost[host]; !ok {
+		return "", fmt.Errorf("invalid bilibili host: %s", host)
+	}
+	path := strings.TrimPrefix(strings.ToLower(u.Path), "/")
+	segments := strings.Split(path, "/")
+	if len(segments) < 2 || segments[0] != "video" {
+		return "", fmt.Errorf("invalid bilibili video url")
+	}
+	if !strings.HasPrefix(strings.ToUpper(segments[1]), "BV") {
+		return "", fmt.Errorf("invalid bilibili video id")
+	}
+	uCopy := *u
+	uCopy.RawQuery = ""
+	uCopy.Fragment = ""
+	return uCopy.String(), nil
+}
+
+func resolveB23URL(raw string) (string, error) {
+	req, err := http.NewRequest(http.MethodHead, raw, nil)
+	if err != nil {
+		return "", fmt.Errorf("create b23 request: %w", err)
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("head b23: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		return "", fmt.Errorf("b23 expected 302, got %d", resp.StatusCode)
+	}
+	location := resp.Header.Get("Location")
+	if strings.TrimSpace(location) == "" {
+		return "", fmt.Errorf("b23 missing redirect location")
+	}
+	redirectURL, err := url.Parse(location)
+	if err != nil {
+		return "", fmt.Errorf("parse b23 redirect: %w", err)
+	}
+	if !redirectURL.IsAbs() {
+		redirectURL = req.URL.ResolveReference(redirectURL)
+	}
+	return sanitizeBilibiliURL(redirectURL)
 }
 
 func (s *BilibiliStrategy) Download(ctx context.Context, t *task.Task, downloadDir string) error {
