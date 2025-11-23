@@ -45,6 +45,8 @@ func New(cfg *config.Config, ctrl *controller.Controller, logger *log.Logger) (*
 	}
 	wrapper.client = client
 
+	wrapper.registerCommands(context.Background())
+
 	return wrapper, nil
 }
 
@@ -154,6 +156,22 @@ var _ notify.Notifier = (*Bot)(nil)
 
 var urlPattern = regexp.MustCompile(`(?i)https?://[^\s]+`)
 
+func (b *Bot) registerCommands(ctx context.Context) {
+	if b.client == nil {
+		return
+	}
+
+	commands := []models.BotCommand{
+		{Command: "start", Description: "Show how to use the bot"},
+		{Command: "list", Description: "List tasks, e.g. /list 2 for page 2"},
+		{Command: "get", Description: "Get task details, e.g. /get 10"},
+	}
+
+	if _, err := b.client.SetMyCommands(ctx, &bot.SetMyCommandsParams{Commands: commands}); err != nil && b.logger != nil {
+		b.logger.Printf("set telegram commands failed: %v", err)
+	}
+}
+
 func (b *Bot) extractURL(text string) (string, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -236,6 +254,7 @@ func (b *Bot) handleCommand(ctx context.Context, userID int64, text string) bool
 		builder.WriteString(fmt.Sprintf("Task #%d\n", taskData.ID))
 		builder.WriteString(fmt.Sprintf("Status: %s\n", taskData.Status))
 		builder.WriteString(fmt.Sprintf("URL: %s\n", taskData.URL))
+		builder.WriteString(fmt.Sprintf("Unique URL: %s\n", taskData.UniqueURL))
 		builder.WriteString(fmt.Sprintf("Strategy: %s\n", taskData.Strategy))
 		if taskData.Error != "" {
 			builder.WriteString(fmt.Sprintf("Error: %s\n", taskData.Error))
