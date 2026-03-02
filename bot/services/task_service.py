@@ -254,7 +254,9 @@ async def list_tasks(chat_id: int, page: int = 1) -> tuple[list[DownloadTask], i
     """Return (tasks, total_count) for a chat, ordered by id DESC, paginated."""
     async with async_session_factory() as session:
         # Total count
-        count_stmt = select(sa_func.count()).select_from(DownloadTask).where(DownloadTask.chat_id == chat_id)
+        count_stmt = (
+            select(sa_func.count()).select_from(DownloadTask).where(DownloadTask.chat_id == chat_id)
+        )
         total = (await session.execute(count_stmt)).scalar() or 0
 
         # Page

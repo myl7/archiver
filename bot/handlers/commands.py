@@ -79,9 +79,7 @@ async def cmd_get(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 # ── /list ─────────────────────────────────────────────────────────────────────
 
 
-async def _render_list_page(
-    chat_id: int, page: int
-) -> tuple[str, InlineKeyboardMarkup | None]:
+async def _render_list_page(chat_id: int, page: int) -> tuple[str, InlineKeyboardMarkup | None]:
     tasks, total = await list_tasks(chat_id, page)
     if total == 0:
         return "📝 暂无任务。", None

@@ -82,15 +82,11 @@ async def _handle_multi(
         # Re-show the original selection
         buttons = [
             [InlineKeyboardButton("❌ 取消", callback_data="multi:cancel")],
-            [
-                InlineKeyboardButton(
-                    f"📎 选择第一个 ({urls[0][:40]}…)", callback_data="multi:first"
-                )
-            ],
+            [InlineKeyboardButton(f"📎 选择第一个 ({urls[0][:40]}…)", callback_data="multi:first")],
             [InlineKeyboardButton(f"📦 下载全部 ({len(urls)} 个)", callback_data="multi:all")],
         ]
         text = f"检测到 {len(urls)} 个 URL：\n" + "\n".join(
-            f"  {i+1}. {u}" for i, u in enumerate(urls)
+            f"  {i + 1}. {u}" for i, u in enumerate(urls)
         )
         await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(buttons))
         return
@@ -134,7 +130,7 @@ async def _handle_list_page(
 
     try:
         page = int(data.split(":", 1)[1])
-    except (ValueError, IndexError):
+    except ValueError, IndexError:
         page = 1
 
     chat_id = query.message.chat_id  # type: ignore[union-attr]

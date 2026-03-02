@@ -63,5 +63,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         [InlineKeyboardButton(f"📎 选择第一个 ({urls[0][:40]}…)", callback_data="multi:first")],
         [InlineKeyboardButton(f"📦 下载全部 ({len(urls)} 个)", callback_data="multi:all")],
     ]
-    text = f"检测到 {len(urls)} 个 URL：\n" + "\n".join(f"  {i+1}. {u}" for i, u in enumerate(urls))
+    text = f"检测到 {len(urls)} 个 URL：\n" + "\n".join(
+        f"  {i + 1}. {u}" for i, u in enumerate(urls)
+    )
     await msg.reply_text(text, reply_markup=InlineKeyboardMarkup(buttons))
