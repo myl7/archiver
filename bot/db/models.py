@@ -36,6 +36,7 @@ class DownloadTask(SQLModel, table=True):
     __table_args__ = (
         Index("ix_status_created", "status", "created_at"),
         Index("ix_chat_id_desc", "chat_id", "id"),
+        Index("ix_unique_url", "unique_url"),
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -46,6 +47,7 @@ class DownloadTask(SQLModel, table=True):
     source_text: str = ""
     url: str
     url_domain: str = ""
+    unique_url: str = ""
     downloader: DownloaderType = Field(sa_column=Column(Enum(DownloaderType)))
     status: TaskStatus = Field(
         default=TaskStatus.waiting,

@@ -72,6 +72,7 @@ async def create_task(
     source_message_id: int,
     url: str,
     source_text: str = "",
+    unique_url: str = "",
 ) -> DownloadTask:
     """Insert a new task in ``waiting`` state and return it."""
     downloader = choose_downloader(url)
@@ -87,6 +88,7 @@ async def create_task(
         source_message_id=source_message_id,
         source_text=source_text,
         url=url,
+        unique_url=unique_url,
         url_domain=domain,
         downloader=downloader,
         status=TaskStatus.waiting,
@@ -221,6 +223,28 @@ async def cancel_task(task_id: int) -> DownloadTask | None:
         return task
 
 
+async def retry_failed_task(task_id: int, new_url: str) -> DownloadTask | None:
+    """Reset a failed task to waiting with a new resolved URL."""
+    async with async_session_factory() as session:
+        task = await session.get(DownloadTask, task_id)
+        if task is None or task.status != TaskStatus.failed:
+            return None
+        old = task.status.value
+        task.url = new_url
+        task.url_domain = urlparse(new_url).hostname or ""
+        task.downloader = choose_downloader(new_url)
+        task.status = TaskStatus.waiting
+        task.retry_count = 0
+        task.last_error = None
+        task.started_at = None
+        task.finished_at = None
+        session.add(task)
+        await _record_event(session, task.id, old, task.status.value, "retried with new URL")
+        await session.commit()
+        await session.refresh(task)
+        return task
+
+
 async def retry_task(task_id: int) -> DownloadTask | None:
     """Reset a ``failed`` task back to ``waiting`` with retry_count=0."""
     async with async_session_factory() as session:
@@ -243,6 +267,41 @@ async def retry_task(task_id: int) -> DownloadTask | None:
 
 
 # ── Queries ───────────────────────────────────────────────────────────────────
+
+
+async def find_by_unique_url(unique_url: str) -> DownloadTask | None:
+    """Return the most relevant existing task for *unique_url*, or None.
+
+    Priority: finished > waiting/downloading > failed.
+    Cancelled tasks are ignored.
+    """
+    if not unique_url:
+        return None
+    async with async_session_factory() as session:
+        stmt = (
+            select(DownloadTask)
+            .where(
+                DownloadTask.unique_url == unique_url,
+                DownloadTask.status != TaskStatus.cancelled,
+            )
+            .order_by(DownloadTask.created_at.desc())
+        )
+        tasks = list((await session.execute(stmt)).scalars().all())
+
+    if not tasks:
+        return None
+
+    # Prefer finished, then active, then failed
+    for t in tasks:
+        if t.status == TaskStatus.finished:
+            return t
+    for t in tasks:
+        if t.status in (TaskStatus.waiting, TaskStatus.downloading):
+            return t
+    for t in tasks:
+        if t.status == TaskStatus.failed:
+            return t
+    return None
 
 
 async def get_task(task_id: int) -> DownloadTask | None:

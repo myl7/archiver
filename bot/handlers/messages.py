@@ -8,9 +8,16 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from bot.auth import authorized_only
+from bot.db.models import TaskStatus
 from bot.services import dispatcher
-from bot.services.task_service import create_task, format_status, set_status_message_id
-from bot.utils import extract_urls
+from bot.services.task_service import (
+    create_task,
+    find_by_unique_url,
+    format_status,
+    retry_failed_task,
+    set_status_message_id,
+)
+from bot.utils import compute_unique_url, extract_urls, resolve_url
 
 logger = logging.getLogger(__name__)
 
@@ -20,20 +27,47 @@ async def _create_and_reply(
     context: ContextTypes.DEFAULT_TYPE,
     url: str,
 ) -> None:
-    """Create a single download task and send the initial status message."""
+    """Resolve URL, check for duplicates, then create or skip."""
     msg = update.message
     assert msg is not None
+
+    # 1. Resolve redirects
+    resolved = await resolve_url(url)
+
+    # 2. Compute unique key
+    unique = compute_unique_url(resolved)
+
+    # 3. Dedup check
+    existing = await find_by_unique_url(unique)
+    if existing is not None:
+        if existing.status == TaskStatus.finished:
+            await msg.reply_text(f"已下载 (任务 #{existing.id})\nURL: {existing.url}")
+            return
+        if existing.status in (TaskStatus.waiting, TaskStatus.downloading):
+            await msg.reply_text(f"任务 #{existing.id} 正在进行中\nURL: {existing.url}")
+            return
+        if existing.status == TaskStatus.failed:
+            task = await retry_failed_task(existing.id, resolved)
+            if task:
+                status_text = f"📋 任务 #{task.id} (重试)\n{format_status(task)}\nURL: {task.url}"
+                reply = await msg.reply_text(status_text)
+                await set_status_message_id(task.id, reply.message_id)
+                await dispatcher.enqueue(task.id)
+            return
+
+    # 4. Create new task
     task = await create_task(
         chat_id=msg.chat_id,
-        user_id=msg.from_user.id,  # type: ignore[union-attr]
+        user_id=msg.from_user.id,
         source_message_id=msg.message_id,
-        url=url,
+        url=resolved,
         source_text=msg.text or "",
+        unique_url=unique,
     )
     status_text = f"📋 任务 #{task.id}\n{format_status(task)}\nURL: {task.url}"
     reply = await msg.reply_text(status_text)
-    await set_status_message_id(task.id, reply.message_id)  # type: ignore[arg-type]
-    await dispatcher.enqueue(task.id)  # type: ignore[arg-type]
+    await set_status_message_id(task.id, reply.message_id)
+    await dispatcher.enqueue(task.id)
 
 
 @authorized_only

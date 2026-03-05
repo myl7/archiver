@@ -7,15 +7,7 @@ from urllib.parse import urlparse
 from bot.db.models import DownloaderType
 from bot.downloaders import bbdown, curl
 from bot.downloaders.base import DownloadResult
-
-_BILIBILI_HOSTS = frozenset(
-    {
-        "bilibili.com",
-        "www.bilibili.com",
-        "m.bilibili.com",
-        "b23.tv",
-    }
-)
+from bot.utils import BILIBILI_HOSTS
 
 
 def choose_downloader(url: str) -> DownloaderType:
@@ -24,7 +16,7 @@ def choose_downloader(url: str) -> DownloaderType:
         host = urlparse(url).hostname or ""
     except Exception:
         host = ""
-    if host in _BILIBILI_HOSTS:
+    if host in BILIBILI_HOSTS:
         return DownloaderType.bbdown
     return DownloaderType.curl
 
